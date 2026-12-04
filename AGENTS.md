@@ -118,6 +118,9 @@ Watchlist high-limit number entities set `_attr_entity_registry_enabled_default 
 ### Yahoo Finance Crumb Auth
 Yahoo Finance requires a session cookie + crumb token. `_get_yahoo_crumb()` establishes the session via `fc.yahoo.com` then fetches the crumb. The crumb is cached in-memory for the coordinator's lifetime. All direct Yahoo calls must use this crumb.
 
+### Non-Admin Market Data Fallback
+`api.get_market_data()` tries `/api/v1/asset-profiles/{ds}/{symbol}` (admin-only, full profile incl. `assetClass`) and, on the first 403, switches to `/api/v1/asset/{ds}/{symbol}` (any logged-in user, reduced profile) for the rest of the session. Integration entries may use non-admin tokens (e.g. one entry per family member), so do not add calls to admin-only endpoints without a non-admin fallback, and do not rely on `assetProfile.assetClass` (or other fields beyond `dataSource`, `name`, `symbol`, `currency`) being present for watchlist items.
+
 ### Zero as "No Limit" Sentinel
 Number entities use `0` to mean "no limit set" because HA number inputs cannot be empty. `async_set_native_value(0)` sets `_attr_native_value = None`. Automations and sensors checking limit values must account for this (`if limit_val > 0`).
 

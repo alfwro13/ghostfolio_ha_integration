@@ -7,13 +7,22 @@ from typing import Any
 
 import aiohttp
 
-from .const import API_TIMEOUT, API_MAX_RETRIES
+from .const import (
+    API_MAX_RETRIES,
+    API_TIMEOUT,
+    GHOSTFOLIO_ASSET_PATH,
+    GHOSTFOLIO_ASSET_PROFILE_PATH,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 
 class GhostfolioAPIError(Exception):
     """Exception to indicate a general API error."""
+
+
+class GhostfolioForbiddenError(GhostfolioAPIError):
+    """Exception to indicate the token lacks permission for an endpoint (HTTP 403)."""
 
 
 class GhostfolioAuthError(Exception):
@@ -31,6 +40,9 @@ class GhostfolioAPI:
         self.auth_token: str | None = None
         self._session: aiohttp.ClientSession | None = None
         self._auth_lock = asyncio.Lock()
+        # Set after the first 403 from /asset-profiles (non-admin token); all
+        # later market data requests then go straight to /asset. Resets on reload.
+        self._asset_profiles_forbidden = False
 
     async def authenticate(self) -> str | None:
         """Authenticate with Ghostfolio and get auth token."""
@@ -102,9 +114,33 @@ class GhostfolioAPI:
         )
 
     async def get_market_data(self, data_source: str, symbol: str) -> dict[str, Any]:
-        """Get market data (price history and profile) for a specific symbol."""
+        """Get market data (price history and profile) for a specific symbol.
+
+        Tries the admin-only /asset-profiles endpoint first (full profile incl.
+        assetClass). If the token is not allowed to use it (403, non-admin user),
+        falls back to /asset and remembers that for the rest of the session.
+        """
+        if not self._asset_profiles_forbidden:
+            try:
+                return await self._make_authenticated_request(
+                    self.base_url
+                    + GHOSTFOLIO_ASSET_PROFILE_PATH.format(data_source=data_source, symbol=symbol),
+                    log_forbidden=False,
+                )
+            except GhostfolioForbiddenError:
+                if not self._asset_profiles_forbidden:
+                    self._asset_profiles_forbidden = True
+                    _LOGGER.info(
+                        "Access token lacks permission for /asset-profiles (non-admin user); "
+                        "using /asset endpoint for market data"
+                    )
+
+        return await self.get_asset(data_source, symbol)
+
+    async def get_asset(self, data_source: str, symbol: str) -> dict[str, Any]:
+        """Get market data and a reduced asset profile; works for non-admin users."""
         return await self._make_authenticated_request(
-            f"{self.base_url}/api/v1/asset-profiles/{data_source}/{symbol}"
+            self.base_url + GHOSTFOLIO_ASSET_PATH.format(data_source=data_source, symbol=symbol)
         )
 
     async def get_provider_health(self, provider_code: str) -> dict[str, Any]:
@@ -132,8 +168,17 @@ class GhostfolioAPI:
                 "is_active": False
             }
 
-    async def _make_authenticated_request(self, url: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Helper to make authenticated requests with retry logic."""
+    async def _make_authenticated_request(
+        self,
+        url: str,
+        params: dict[str, Any] | None = None,
+        log_forbidden: bool = True,
+    ) -> dict[str, Any]:
+        """Helper to make authenticated requests with retry logic.
+
+        Raises GhostfolioForbiddenError on HTTP 403. Pass log_forbidden=False when
+        the caller handles a 403 itself (it is then logged at debug level only).
+        """
         if not self.auth_token:
             await self.authenticate()
 
@@ -164,6 +209,13 @@ class GhostfolioAPI:
                                     raise GhostfolioAPIError(f"Invalid JSON response from {url} after re-auth") from err
                             else:
                                 raise GhostfolioAPIError(f"API request failed after re-auth: {retry_response.status}")
+                    elif response.status == 403:
+                        response_text = await response.text()
+                        if log_forbidden:
+                            _LOGGER.error("Failed to fetch data from %s: %s", url, response_text[:500])
+                        else:
+                            _LOGGER.debug("Forbidden (403) from %s: %s", url, response_text[:500])
+                        raise GhostfolioForbiddenError(f"API request forbidden: {url}")
                     else:
                         response_text = await response.text()
                         _LOGGER.error("Failed to fetch data from %s: %s", url, response_text[:500])

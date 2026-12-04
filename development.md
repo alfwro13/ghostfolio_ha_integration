@@ -148,6 +148,7 @@ All three services accept an optional `config_entry_id` field; when present, onl
 - Automatically re-authenticates on 401 responses.
 - All requests use a single persistent `aiohttp.ClientSession` (created lazily, closed on entry unload).
 - `_make_authenticated_request()` retries up to 3 times on `aiohttp.ClientError` with 1s / 2s backoff. HTTP 4xx/5xx errors are not retried.
+- HTTP 403 raises `GhostfolioForbiddenError` (a subclass of `GhostfolioAPIError`). Pass `log_forbidden=False` when the caller handles the 403 itself, so it is logged at debug instead of error level.
 - Call `await api.close()` to release the session (done automatically in `async_unload_entry`).
 
 **Methods:**
@@ -157,7 +158,8 @@ All three services accept an optional `config_entry_id` field; when present, onl
 - `get_holdings(account_id)` — holdings per account
 - `get_watchlist()` — watchlist items
 - `get_activities()` — all transactions (used for dividend calculation)
-- `get_market_data(data_source, symbol)` — price history and asset profile
+- `get_market_data(data_source, symbol)` — price history and asset profile. Tries `/api/v1/asset-profiles/{ds}/{symbol}` (admin-only, full profile incl. `assetClass`); on the first 403 it sets `_asset_profiles_forbidden` and uses `get_asset()` for the rest of the session (the flag resets on entry reload)
+- `get_asset(data_source, symbol)` — `/api/v1/asset/{ds}/{symbol}`, available to any logged-in user; same `marketData`, reduced `assetProfile` (`dataSource`, `name`, `symbol`, `currency`; `currency` omitted when the profile has no asset class)
 - `get_provider_health(provider_code)` — data provider health status
 - `close()` — closes the aiohttp session
 
