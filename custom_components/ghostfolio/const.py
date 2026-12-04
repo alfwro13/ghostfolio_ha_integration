@@ -65,6 +65,13 @@ LYNCH_PEG_OVERPRICED = 2.0
 API_TIMEOUT = 30       # seconds
 API_MAX_RETRIES = 3
 
+# Ghostfolio per-symbol market data endpoints (format with data_source, symbol).
+# /asset-profiles returns the full profile (incl. assetClass) but requires the
+# readMarketData permission (admin). /asset works for any logged-in user but
+# returns a reduced profile (dataSource, name, symbol, currency only).
+GHOSTFOLIO_ASSET_PROFILE_PATH = "/api/v1/asset-profiles/{data_source}/{symbol}"
+GHOSTFOLIO_ASSET_PATH = "/api/v1/asset/{data_source}/{symbol}"
+
 # Data Providers to check
 DATA_PROVIDERS = [
     "YAHOO",

@@ -61,7 +61,7 @@ Dedicated sensors are created for every individual asset in your portfolio. *(No
   - `number_of_shares`: Mapped to the holding's `quantity`.
   - `currency_asset`: The native currency of the asset (e.g., `USD`, `GBP`).
   - `currency_base`: Your portfolio base currency.
-  - `market_price`: The live price fetched via Ghostfolio market-data or overridden by the integration's live Yahoo Finance pre-market fetch.
+  - `market_price`: The live price fetched via Ghostfolio or overridden by the integration's live Yahoo Finance pre-market fetch.
   - `market_price_currency`: The currency of the market price.
   - `market_price_in_base_currency`: Market price converted to your base currency.
   - `average_buy_price`: Calculated as `investment / quantity`, in base currency.
@@ -199,7 +199,7 @@ You can modify that code and use the holding sensors created by this integration
 3. Enter your details and choose which sensors to create:
    - **Portfolio Name**: A friendly name for this portfolio instance.
    - **Base URL**: The URL of your Ghostfolio instance (e.g., `https://your-ghostfolio.com`). Must start with `http://` or `https://`.
-   - **Access Token**: Your Ghostfolio access token.
+   - **Access Token**: Your Ghostfolio access token. Both admin and regular (non-admin) users are supported — see [Non-admin users](#non-admin-users).
    - **Show Portfolio Totals**: (Optional) Create global portfolio sensors.
    - **Show Individual Accounts**: (Optional) Create sensors for each account.
    - **Show Holdings**: (Optional) Create sensors and limit numbers for individual assets.
@@ -219,7 +219,8 @@ This integration uses the following Ghostfolio API endpoints:
 - `GET /api/v1/portfolio/holdings`: For retrieving individual asset details.
 - `GET /api/v1/watchlist`: For retrieving watchlist items.
 - `GET /api/v1/activities`: For calculating dividends and transactions.
-- `GET /api/v1/market-data`: For fetching real-time price and history for watchlist items.
+- `GET /api/v1/asset-profiles/{dataSource}/{symbol}`: For fetching price history and the full asset profile (incl. asset class) per symbol. Requires an admin user.
+- `GET /api/v1/asset/{dataSource}/{symbol}`: Fallback used automatically when the access token belongs to a non-admin user (the endpoint above returns 403). Returns the same price history with a reduced profile (no asset class).
 - `GET /api/v1/health/data-provider/{provider}`: For checking the status of data providers.
 
 ### Yahoo Finance API (Direct)
@@ -227,6 +228,15 @@ To provide real-time updates and deep analysis, the integration communicates dir
 - **Real-time & Pre-market Data**: Uses the `v7/finance/quote` endpoint to fetch live prices, pre-market/post-market values, and US market status.
 - **Daily Fundamentals & Technicals**: Uses the `v10/finance/quoteSummary` endpoint to retrieve detailed metrics such as PEG ratios, profit margins, moving averages, and analyst recommendations.
 - **Previous Close**: Fetches official "Previous Close" data via `quoteSummary` to accurately calculate 24h change percentages regardless of local timezone delays.
+
+### Non-admin users
+Each Ghostfolio user (e.g. family members) can have their own integration entry with their own access token; the user does not need to be an admin. The integration first requests the admin-only `asset-profiles` endpoint and, if Ghostfolio answers 403, switches to the `asset` endpoint for the rest of the session (one info message in the log, no repeated errors). Prices, history, 24h change and currency work the same.
+
+Differences for non-admin users:
+- The `asset_class` attribute of **watchlist** sensors is empty (holdings are unaffected — their asset class comes from the holdings endpoint).
+- Watchlist items without an asset class in Ghostfolio (e.g. indices such as `^GSPC`) show no `currency`.
+
+If a user is promoted to admin later, reload the integration entry to pick up the full asset profile again.
 
 ## Data Update Frequency
 
