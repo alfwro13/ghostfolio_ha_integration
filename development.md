@@ -125,7 +125,8 @@ The `GhostfolioDataUpdateCoordinator` is the heart of the integration. It extend
 - `async_fetch_24h_change()` — fetches previous close prices from Yahoo
 - `async_fetch_fundamentals()` — fetches PEG, margins, earnings data from Yahoo
 - `_yahoo_quote_summary_fetch_all(modules, label)` — shared loop used by both fetch methods above; handles crumb expiry, per-ticker errors, and rate-limit sleep
-- `_flatten_symbol_profile(item)` — promotes Ghostfolio 3.7.0 nested `symbolProfile` fields to the top level (mutates in place)
+- `_get_profile(item)` — returns the nested symbol profile of a holding or activity, checking every field name Ghostfolio has used (`PROFILE_KEYS` in `const.py`: `assetProfile`, `symbolProfile`, `SymbolProfile`); add new spellings there
+- `_flatten_symbol_profile(item)` — promotes the nested profile fields (via `_get_profile`) to the top level (mutates in place)
 - `_enrich_item_with_market_data()` — enriches a holding/watchlist item with live prices and history
 - `async_prune_orphans()` — removes entities no longer present in Ghostfolio
 
