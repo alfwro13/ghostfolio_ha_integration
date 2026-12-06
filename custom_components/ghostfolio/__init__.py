@@ -27,6 +27,7 @@ from .const import (
     CONF_SHOW_FUNDAMENTALS,
     DOMAIN,
     DATA_PROVIDERS,
+    PROFILE_KEYS,
     YAHOO_USER_AGENT,
     YAHOO_SESSION_URL,
     YAHOO_CRUMB_URL,
@@ -370,18 +371,26 @@ class GhostfolioDataUpdateCoordinator(DataUpdateCoordinator):
             _LOGGER.error("Failed fundamentals fetch process: %s", e)
 
     @staticmethod
+    def _get_profile(item: dict) -> dict:
+        """Return the nested symbol profile of *item*, or {} if it has none.
+
+        Checks every spelling Ghostfolio has used (see PROFILE_KEYS).
+        """
+        for key in PROFILE_KEYS:
+            profile = item.get(key)
+            if isinstance(profile, dict) and profile:
+                return profile
+        return {}
+
+    @staticmethod
     def _flatten_symbol_profile(item: dict) -> None:
         """Promote symbolProfile fields to the top level of *item* (mutates in place).
 
         Ghostfolio 3.7.0 moved symbol/currency/assetClass etc. into a nested
-        symbolProfile sub-object.  We handle three fallback spellings plus a
+        symbolProfile sub-object.  We handle every known spelling plus a
         deep-scan for any nested dict that carries a 'symbol' key.
         """
-        sp = (
-            item.get("symbolProfile")
-            or item.get("SymbolProfile")
-            or item.get("assetProfile")
-        )
+        sp = GhostfolioDataUpdateCoordinator._get_profile(item)
         if not sp:
             for val in item.values():
                 if isinstance(val, dict) and "symbol" in val:
@@ -618,8 +627,7 @@ class GhostfolioDataUpdateCoordinator(DataUpdateCoordinator):
                             
                             sym = act.get("symbol")
                             if not sym:
-                                sp = act.get("assetProfile") or act.get("symbolProfile") or act.get("SymbolProfile") or {}
-                                sym = sp.get("symbol")
+                                sym = self._get_profile(act).get("symbol")
                             
                             if acc_id and sym:
                                 sym = sym.upper() 

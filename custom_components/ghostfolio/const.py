@@ -80,3 +80,8 @@ DATA_PROVIDERS = [
     "FINANCIAL_MODELING_PREP",
     "EOD_HISTORICAL_DATA",
 ]
+
+# Keys under which Ghostfolio nests an item's symbol profile, newest first.
+# Ghostfolio 3.7.0 introduced symbolProfile/SymbolProfile; 3.78.0 renamed it
+# to assetProfile in GET /api/v1/activities.
+PROFILE_KEYS = ("assetProfile", "symbolProfile", "SymbolProfile")
