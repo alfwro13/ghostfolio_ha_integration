@@ -618,7 +618,7 @@ class GhostfolioDataUpdateCoordinator(DataUpdateCoordinator):
                             
                             sym = act.get("symbol")
                             if not sym:
-                                sp = act.get("symbolProfile") or act.get("SymbolProfile") or {}
+                                sp = act.get("assetProfile") or act.get("symbolProfile") or act.get("SymbolProfile") or {}
                                 sym = sp.get("symbol")
                             
                             if acc_id and sym:
